@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <title>IYAGAME Role Finder</title>
+    <style>
+        body { font-family: sans-serif; padding: 20px; line-height: 1.6; }
+        input, button { padding: 8px; margin: 5px 0; }
+        #output { width: 100%; height: 300px; margin-top: 10px; font-family: monospace; }
+        .status { color: blue; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <h2>IYAGAME RoleParam Fetcher</h2>
+    
+    <label>Enter UID:</label><br>
+    <input type="text" id="uidInput" placeholder="e.g. 12345678">
+    <button onclick="startFetch()">Fetch Role Data</button>
+
+    <div id="statusLabel" class="status"></div>
+
+    <label>Result (CSV Format):</label><br>
+    <textarea id="output" readonly placeholder="serverName,roleName,roleParam"></textarea>
+
+    <script>
+        const CONFIG = {
+            SOURCE: "0",
+            PLATFORM: "osh-vn-ddjnew",
+            LANGUAGE: "1",
+            APP_ID_LOGIN: "10123",
+            APP_ID_GAME: "10124",
+            BASE_URL: "https://sdkinit.iyagame.com/interface"
+        };
+
+        async function startFetch() {
+            const uid = document.getElementById('uidInput').value.trim();
+            const output = document.getElementById('output');
+            const status = document.getElementById('statusLabel');
+
+            if (!uid) return alert("Please enter a UID");
+
+            status.innerText = "Processing...";
+            output.value = "serverName,roleName,roleParam\n"; // Reset CSV header
+
+            try {
+                // 1. Get Token
+                status.innerText = "Step 1: Fetching Token...";
+                const loginUrl = `${CONFIG.BASE_URL}?protocol=400101&source=${CONFIG.SOURCE}&platform=${CONFIG.PLATFORM}&language=${CONFIG.LANGUAGE}&appid=${CONFIG.APP_ID_LOGIN}&uid=${uid}&uname=${uid}&loginType=username`;
+                
+                const loginRes = await fetch(loginUrl);
+                const loginData = await loginRes.json();
+
+                if (loginData.status !== 200) throw new Error("Login failed");
+                const { token, openId } = loginData.data;
+
+                // 2. Get Servers
+                status.innerText = "Step 2: Fetching Servers...";
+                const serverUrl = `${CONFIG.BASE_URL}?token=${token}&source=${CONFIG.SOURCE}&platform=${CONFIG.PLATFORM}&language=${CONFIG.LANGUAGE}&protocol=400111&appId=${CONFIG.APP_ID_GAME}&openId=${openId}`;
+                
+                const serverRes = await fetch(serverUrl);
+                const serverData = await serverRes.json();
+                const servers = serverData.data || [];
+
+                // 3. Get Roles for each Server
+                status.innerText = `Step 3: Found ${servers.length} servers. Fetching roles...`;
+                
+                for (const s of servers) {
+                    const roleUrl = `${CONFIG.BASE_URL}?token=${token}&source=${CONFIG.SOURCE}&platform=${CONFIG.PLATFORM}&language=${CONFIG.LANGUAGE}&protocol=400112&appId=${CONFIG.APP_ID_GAME}&openId=${openId}&serverId=${s.serverId}&serverParam=${s.serverParam}`;
+                    
+                    const roleRes = await fetch(roleUrl);
+                    const roleData = await roleRes.json();
+                    const roles = roleData.data || [];
+
+                    roles.forEach(r => {
+                        const line = `${r.serverName},${r.roleName},${r.roleParam}\n`;
+                        output.value += line;
+                    });
+                }
+
+                status.innerText = "✅ Done!";
+            } catch (err) {
+                console.error(err);
+                status.innerText = "❌ Error: " + err.message;
+            }
+        }
+    </script>
+</body>
+</html>
